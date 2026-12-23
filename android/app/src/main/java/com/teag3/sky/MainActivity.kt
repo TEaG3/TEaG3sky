@@ -62,7 +62,7 @@ class MainActivity : Activity() {
             }
         })
         page.addView(section("لغة التعرف الصوتي"))
-        val locales = Preferences.ArabicLocale.values()
+        val locales = ArabicLocale.values()
         val localeSpinner = Spinner(this).apply {
             adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, locales.map { it.label })
             setSelection(locales.indexOf(Preferences.arabicLocale(this@MainActivity)).coerceAtLeast(0))
