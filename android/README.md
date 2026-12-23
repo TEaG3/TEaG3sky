@@ -5,7 +5,8 @@ This is a native Android companion kept in the `android/` directory. The desktop
 ## Current foundation
 
 - Kotlin Android app, Arabic RTL interface.
-- Voice recognition using Android's on-device recognizer when available, with system recognition fallback; Arabic-Iraq locale is requested.
+- Voice recognition using Android's on-device recognizer when available, with system recognition fallback; selectable Iraqi Arabic (`ar-IQ`), Arabic (`ar`) and Saudi Arabic (`ar-SA`) locale preferences.
+- Arabic command phrase support follows the upstream Opensky Arabic phrasebook, with additional Iraqi colloquial variants in the Android parser.
 - Local deterministic Arabic command parser with common Iraqi variants.
 - Accessibility actions: launch known apps, type into an editable non-password field, uniquely match and click a visible label, scroll, Back, Home, Notifications and Recents.
 - Sensitive payment, purchase, deletion and sending actions are not automated.

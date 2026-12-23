@@ -10,6 +10,8 @@ import android.view.Gravity
 import android.view.View
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.widget.ArrayAdapter
+import android.widget.Spinner
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import com.google.android.material.button.MaterialButton
@@ -59,6 +61,19 @@ class MainActivity : Activity() {
                 else startActivity(Intent(this@MainActivity, ListenActivity::class.java))
             }
         })
+        page.addView(section("لغة التعرف الصوتي"))
+        val locales = ArabicLocale.values()
+        val localeSpinner = Spinner(this).apply {
+            adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, locales.map { it.label })
+            setSelection(locales.indexOf(Preferences.arabicLocale(this@MainActivity)).coerceAtLeast(0))
+            onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
+                override fun onNothingSelected(parent: android.widget.AdapterView<*>?) = Unit
+                override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, position: Int, id: Long) {
+                    Preferences.setArabicLocale(this@MainActivity, locales[position])
+                }
+            }
+        }
+        page.addView(localeSpinner)
         page.addView(section("تفضيلات الصوت"))
         page.addView(MaterialSwitch(this).apply {
             text = "الأولوية للتعرف المحلي دون إنترنت"
@@ -67,12 +82,12 @@ class MainActivity : Activity() {
         })
         page.addView(section("الذكاء الاصطناعي"))
         page.addView(MaterialSwitch(this).apply {
-            text = "الوضع المحلي أولاً (سحابي عند تهيئة مزود)"
+            text = "تفضيل المحرك المحلي (إعداد التوجيه قيد التطوير)"
             isChecked = Preferences.aiMode(this@MainActivity) == AiMode.LOCAL_FIRST
             setOnCheckedChangeListener { _, checked -> Preferences.setAiMode(this@MainActivity, if (checked) AiMode.LOCAL_FIRST else AiMode.CLOUD) }
         })
         page.addView(TextView(this).apply {
-            text = "المعالجة المحلية للأوامر الأساسية متاحة. ربط مزود ذكاء اصطناعي سحابي أو نموذج محلي محادثي مرحلة لاحقة؛ لا توجد مفاتيح API مضمنة."
+            text = "دعم العربية موجود في المشروع الأصلي، ويُستخدم هنا للتعرف على العربية الفصحى والعراقية. محرك الأوامر المحلية يعمل؛ ربط نماذج الذكاء الاصطناعي المحلي والسحابي ما زال قيد التنفيذ."
             textSize = 12f
             setTextColor(0xFF52665E.toInt())
             setPadding(0, dp(4), 0, dp(12))

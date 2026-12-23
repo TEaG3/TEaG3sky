@@ -8,24 +8,41 @@ object CommandParser {
         .replace(Regex("[\\u064B-\\u0652\\u0640]"), "")
         .replace(Regex("[أإآٱ]"), "ا")
         .replace('ة', 'ه').replace('ى', 'ي')
-        .replace(Regex("[،,.!?؟]"), " ")
+        .replace(Regex("[،,.!?؟؛]"), " ")
         .replace(Regex("\\s+"), " ").trim()
+
+    private fun afterPrefix(text: String, prefixes: Set<String>): String? {
+        val prefix = prefixes.firstOrNull { text == it || text.startsWith("$it ") } ?: return null
+        return text.removePrefix(prefix).trim().removePrefix("علي ").trim()
+    }
+
+    fun appNameCandidates(raw: String): Set<String> {
+        val normalized = normalize(raw)
+        return setOf(normalized, normalized.removePrefix("ال")).filter { it.isNotBlank() }.toSet()
+    }
 
     fun parse(raw: String): VoiceCommand {
         val text = normalize(raw)
-        val first = text.substringBefore(' ')
-        val rest = text.substringAfter(' ', "").trim()
+        val restOpen = afterPrefix(text, setOf("افتح", "افتحلي", "شغل", "شغللي", "روح", "روح على", "اذهب", "وديني", "ودني"))
+        val restType = afterPrefix(text, setOf("اكتب", "اكتبلي", "دون", "دونلي", "دز", "دزلي"))
+        val restClick = afterPrefix(text, setOf("اضغط", "دوس", "انقر", "اختار", "اكبس"))
         return when {
-            text in setOf("توقف", "ايقاف", "وقف الاستماع", "الغاء") -> VoiceCommand(Action.STOP)
-            first in setOf("افتح", "شغل", "روح", "اذهب") && rest.isNotBlank() -> VoiceCommand(Action.OPEN, rest)
-            first in setOf("اكتب", "دون", "اكتبلي") && rest.isNotBlank() -> VoiceCommand(Action.TYPE, raw.substringAfter(' ').trim())
-            first in setOf("اضغط", "انقر", "اختار") && rest.isNotBlank() -> VoiceCommand(Action.CLICK, rest.removePrefix("على ").trim())
-            text in setOf("مرر للاسفل", "انزل", "انزل شوي", "لتحت", "جوه") -> VoiceCommand(Action.SCROLL_DOWN)
-            text in setOf("مرر للاعلى", "اصعد", "اصعد شوي", "لفوك", "فوك") -> VoiceCommand(Action.SCROLL_UP)
-            text in setOf("ارجع", "رجوع", "للخلف") -> VoiceCommand(Action.BACK)
-            text in setOf("الرئيسيه", "الشاشه الرئيسيه", "روح للرئيسيه") -> VoiceCommand(Action.HOME)
-            text in setOf("الاشعارات", "افتح الاشعارات") -> VoiceCommand(Action.NOTIFICATIONS)
-            text in setOf("التطبيقات الاخيره", "اخر التطبيقات") -> VoiceCommand(Action.RECENTS)
+            text in setOf("توقف", "ايقاف", "وقف", "وقف الاستماع", "الغاء", "كافي", "بس") -> VoiceCommand(Action.STOP)
+            restOpen != null && restOpen.isNotBlank() -> VoiceCommand(Action.OPEN, restOpen)
+            restType != null && restType.isNotBlank() -> VoiceCommand(Action.TYPE, raw.substringAfter(' ').trim())
+            restClick != null && restClick.isNotBlank() -> VoiceCommand(Action.CLICK, restClick)
+            text in setOf(
+                "مرر للاسفل", "مرر لاسفل", "مرر الي الاسفل", "انزل للاسفل",
+                "انزل", "انزل شوي", "انزل شوية", "لتحت", "جوه", "انزل جوه", "لتحت شوي"
+            ) -> VoiceCommand(Action.SCROLL_DOWN)
+            text in setOf(
+                "مرر للاعلى", "مرر لاعلي", "مرر الي الاعلى", "اصعد للاعلى",
+                "اصعد", "اصعد شوي", "اصعد شوية", "لفوك", "فوك", "اصعد فوك", "لفوك شوي"
+            ) -> VoiceCommand(Action.SCROLL_UP)
+            text in setOf("ارجع", "رجوع", "للخلف", "ارجع ورا", "ورا") -> VoiceCommand(Action.BACK)
+            text in setOf("الرئيسيه", "الشاشه الرئيسيه", "روح للرئيسيه", "وديني للرئيسيه") -> VoiceCommand(Action.HOME)
+            text in setOf("الاشعارات", "افتح الاشعارات", "نزل الاشعارات") -> VoiceCommand(Action.NOTIFICATIONS)
+            text in setOf("التطبيقات الاخيره", "اخر التطبيقات", "التطبيقات المفتوحه") -> VoiceCommand(Action.RECENTS)
             else -> VoiceCommand(Action.UNKNOWN, raw)
         }
     }
