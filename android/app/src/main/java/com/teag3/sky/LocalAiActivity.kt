@@ -51,7 +51,6 @@ class LocalAiActivity : Activity() {
         status.text = "جارٍ تحميل النموذج المحلي… قد يستغرق ذلك بعض الوقت."
         worker.execute {
             var candidate: Engine? = null
-            var initialized = false
             try {
                 candidate = Engine(
                     EngineConfig(
@@ -61,7 +60,6 @@ class LocalAiActivity : Activity() {
                     )
                 )
                 candidate.initialize()
-                initialized = true
                 val chat = candidate.createConversation(
                     ConversationConfig(
                         systemInstruction = Contents.of(
