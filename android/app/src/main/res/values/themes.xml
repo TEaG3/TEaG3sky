@@ -1,0 +1,11 @@
+<resources>
+    <style name="Theme.TEaG3sky" parent="Theme.Material3.DayNight.NoActionBar">
+        <item name="colorPrimary">#2E7D66</item>
+        <item name="colorSecondary">#D7A84B</item>
+        <item name="android:fontFamily">sans</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:navigationBarColor">#0B1512</item>
+        <item name="android:statusBarColor">#0B1512</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+</resources>
