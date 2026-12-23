@@ -70,7 +70,7 @@ class CloudAiActivity : Activity() {
         transcript = TextView(this).apply { textSize = 14f; setTextColor(0xFF10231D.toInt()); setPadding(dp(10), dp(10), dp(10), dp(10)) }
         page.addView(ScrollView(this).apply {
             addView(transcript)
-            layoutParams = LinearLayout.LayoutParams(-1, 0, 1f)
+            layoutParams = LinearLayout.LayoutParams(-1, dp(220))
             setBackgroundColor(0xFFFFFFFF.toInt())
         })
         prompt = field("اكتب رسالتك…", "")
