@@ -66,7 +66,7 @@ jobs:
 
   signed-release:
     name: Build and verify signed Android release
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/android-release-signing')
     needs: [build, emulator-smoke]
     runs-on: ubuntu-latest
     steps:
