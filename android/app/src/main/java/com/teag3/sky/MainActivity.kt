@@ -26,6 +26,7 @@ class MainActivity : Activity() {
         super.onCreate(state)
         window.statusBarColor = ink
         window.navigationBarColor = ink
+        val profile = DeviceProfile.detect(this)
         val page = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             layoutDirection = View.LAYOUT_DIRECTION_RTL
@@ -44,6 +45,12 @@ class MainActivity : Activity() {
             setTextColor(0xFF52665E.toInt())
             setPadding(0, dp(4), 0, dp(20))
         })
+        page.addView(section("ملاءمة الجهاز"))
+        page.addView(card(TextView(this).apply {
+            text = profileSummary(profile)
+            textSize = 13f
+            setTextColor(ink)
+        }))
         val status = TextView(this).apply {
             text = if (isAccessibilityEnabled()) "التحكم بالشاشة مفعّل" else "التحكم بالشاشة يحتاج إلى تفعيل"
             textSize = 14f
@@ -82,12 +89,12 @@ class MainActivity : Activity() {
         })
         page.addView(section("الذكاء الاصطناعي"))
         page.addView(MaterialSwitch(this).apply {
-            text = "تفضيل المحرك المحلي (إعداد التوجيه قيد التطوير)"
+            text = "تفضيل المعالجة المحلية عند توافق الجهاز"
             isChecked = Preferences.aiMode(this@MainActivity) == AiMode.LOCAL_FIRST
             setOnCheckedChangeListener { _, checked -> Preferences.setAiMode(this@MainActivity, if (checked) AiMode.LOCAL_FIRST else AiMode.CLOUD) }
         })
         page.addView(TextView(this).apply {
-            text = "دعم العربية موجود في المشروع الأصلي، ويُستخدم هنا للتعرف على العربية الفصحى والعراقية. محرك الأوامر المحلية يعمل؛ ربط نماذج الذكاء الاصطناعي المحلي والسحابي ما زال قيد التنفيذ."
+            text = "يُحدد التطبيق مستوى الجهاز والذاكرة المتاحة قبل إتاحة نموذج محلي. محرك الأوامر العربية يعمل محلياً؛ تشغيل نموذج LLM المحلي ومزود الذكاء السحابي ما زالا مرحلتين تاليتين، ولا يتم إرسال محتوى الشاشة."
             textSize = 12f
             setTextColor(0xFF52665E.toInt())
             setPadding(0, dp(4), 0, dp(12))
@@ -103,6 +110,16 @@ class MainActivity : Activity() {
             setOnClickListener { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
         })
         setContentView(android.widget.ScrollView(this).apply { addView(page) })
+    }
+
+    private fun profileSummary(profile: DeviceProfile): String {
+        val tier = when (profile.tier) {
+            DeviceTier.LOW -> "ضعيف"
+            DeviceTier.MEDIUM -> "متوسط"
+            DeviceTier.HIGH -> "قوي"
+        }
+        val local = if (profile.canOfferLocalLlm) "متاح كتجربة اختيارية" else "غير موصى به حالياً"
+        return "تصنيف الجهاز: $tier\nRAM: ${profile.totalRamMb / 1024} GB، المتاح: ${profile.availableRamMb / 1024} GB\nالأنوية: ${profile.cpuCores}\nالنموذج المحلي: $local\n${profile.recommendation}"
     }
 
     private fun section(label: String) = TextView(this).apply {
