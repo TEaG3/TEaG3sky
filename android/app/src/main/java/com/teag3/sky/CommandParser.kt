@@ -16,6 +16,11 @@ object CommandParser {
         return text.removePrefix(prefix).trim().removePrefix("علي ").trim()
     }
 
+    fun appNameCandidates(raw: String): Set<String> {
+        val normalized = normalize(raw)
+        return setOf(normalized, normalized.removePrefix("ال")).filter { it.isNotBlank() }.toSet()
+    }
+
     fun parse(raw: String): VoiceCommand {
         val text = normalize(raw)
         val restOpen = afterPrefix(text, setOf("افتح", "افتحلي", "شغل", "شغللي", "روح", "روح على", "اذهب", "وديني", "ودني"))
