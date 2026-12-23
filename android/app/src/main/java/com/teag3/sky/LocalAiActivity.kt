@@ -28,8 +28,10 @@ class LocalAiActivity : Activity() {
     @Volatile private var ready = false
     private lateinit var status: TextView
     private lateinit var transcript: TextView
+    private lateinit var transcriptScroll: ScrollView
     private lateinit var prompt: EditText
     private lateinit var send: MaterialButton
+    @Volatile private var disposed = false
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
@@ -72,15 +74,16 @@ class LocalAiActivity : Activity() {
                 conversation = chat
                 ready = true
                 main.post {
-                    if (!isFinishing && !isDestroyed) {
+                    if (!disposed && !isFinishing && !isDestroyed) {
                         status.text = "النموذج المحلي جاهز — المعالجة تتم على الجهاز."
                         send.isEnabled = true
                     }
                 }
             } catch (error: Exception) {
-                if (initialized) runCatching { candidate?.close() }
+                runCatching { candidate?.close() }
+                candidate = null
                 main.post {
-                    if (!isFinishing && !isDestroyed) {
+                    if (!disposed && !isFinishing && !isDestroyed) {
                         status.text = "تعذر تشغيل النموذج: ${error.message ?: "خطأ غير معروف"}"
                     }
                 }
@@ -113,13 +116,15 @@ class LocalAiActivity : Activity() {
             setPadding(dp(12), dp(12), dp(12), dp(12))
             setTextIsSelectable(true)
         }
-        page.addView(ScrollView(this).apply {
+        transcriptScroll = ScrollView(this).apply {
             addView(transcript)
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f
             )
             setBackgroundColor(0xFFFFFFFF.toInt())
-        })
+            isFillViewport = true
+        }
+        page.addView(transcriptScroll)
         prompt = EditText(this).apply {
             hint = "اكتب سؤالك بالعربية…"
             minLines = 2
@@ -141,7 +146,9 @@ class LocalAiActivity : Activity() {
         if (message.isBlank() || !ready) return
         prompt.setText("")
         send.isEnabled = false
+        prompt.isEnabled = false
         transcript.append("أنت: $message\n")
+        transcriptScroll.post { transcriptScroll.fullScroll(View.FOCUS_DOWN) }
         status.text = "النموذج يفكر محلياً…"
         worker.execute {
             try {
@@ -149,7 +156,9 @@ class LocalAiActivity : Activity() {
                 main.post {
                     if (!isFinishing && !isDestroyed) {
                         transcript.append("TEaG3sky: ${answer.ifBlank { "لم يُرجع النموذج نصاً." }}\n\n")
+                        transcriptScroll.post { transcriptScroll.fullScroll(View.FOCUS_DOWN) }
                         status.text = "اكتمل الرد محلياً — لم يتم إرسال السؤال إلى خادم."
+                        prompt.isEnabled = true
                         send.isEnabled = true
                     }
                 }
@@ -157,6 +166,7 @@ class LocalAiActivity : Activity() {
                 main.post {
                     if (!isFinishing && !isDestroyed) {
                         status.text = "تعذر إنشاء الرد: ${error.message ?: "خطأ غير معروف"}"
+                        prompt.isEnabled = true
                         send.isEnabled = true
                     }
                 }
@@ -165,6 +175,7 @@ class LocalAiActivity : Activity() {
     }
 
     override fun onDestroy() {
+        disposed = true
         ready = false
         worker.execute {
             runCatching { conversation?.close() }
