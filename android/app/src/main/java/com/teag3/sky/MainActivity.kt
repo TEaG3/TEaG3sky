@@ -101,7 +101,7 @@ class MainActivity : Activity() {
             setOnCheckedChangeListener { _, checked -> Preferences.setAiMode(this@MainActivity, if (checked) AiMode.LOCAL_FIRST else AiMode.CLOUD) }
         })
         page.addView(TextView(this).apply {
-            text = "الأوامر العربية الأساسية تعمل محلياً. يمكنك إضافة نموذج محلي اختياري؛ لم يتم بعد تفعيل مزود الذكاء السحابي."
+            text = "الأوامر الأساسية تعمل محلياً. يمكنك استخدام نموذج محلي على الأجهزة المناسبة، أو إعداد مزود سحابي متوافق مع OpenAI API. اختر وضع المعالجة من هنا."
             textSize = 12f
             setTextColor(0xFF52665E.toInt())
             setPadding(0, dp(4), 0, dp(12))
@@ -121,6 +121,10 @@ class MainActivity : Activity() {
         page.addView(MaterialButton(this).apply {
             text = "فتح المساعد المحلي"
             setOnClickListener { openLocalAssistant(profile) }
+        })
+        page.addView(MaterialButton(this).apply {
+            text = "إعداد الذكاء الاصطناعي السحابي والمحادثة"
+            setOnClickListener { startActivity(Intent(this@MainActivity, CloudAiActivity::class.java)) }
         })
         page.addView(section("الأذونات والخصوصية"))
         page.addView(TextView(this).apply {
