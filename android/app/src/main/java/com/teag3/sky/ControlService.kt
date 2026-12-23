@@ -7,6 +7,8 @@ import android.graphics.Path
 import android.graphics.PixelFormat
 import android.net.Uri
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.provider.MediaStore
 import android.provider.Settings
 import android.view.Gravity
@@ -109,7 +111,7 @@ class ControlService : AccessibilityService() {
                 val value = json.optString("value", "").trim()
                 val allowed = setOf("OPEN", "TYPE", "CLICK", "SCROLL_UP", "SCROLL_DOWN", "BACK", "HOME", "NOTIFICATIONS", "RECENTS", "STOP")
                 if (action !in allowed || ((action == "OPEN" || action == "TYPE" || action == "CLICK") && value.isBlank())) {
-                    runOnUiThread { say("لم يتمكن المساعد من تحويل الكلام إلى أمر آمن وواضح.") }
+                    Handler(Looper.getMainLooper()).post { say("لم يتمكن المساعد من تحويل الكلام إلى أمر آمن وواضح.") }
                     return@Thread
                 }
                 val intent = Intent(this, CommandConfirmationActivity::class.java)
@@ -117,9 +119,9 @@ class ControlService : AccessibilityService() {
                     .putExtra("action", action)
                     .putExtra("value", value)
                     .putExtra("spoken", raw)
-                startActivity(intent)
+                Handler(Looper.getMainLooper()).post { startActivity(intent) }
             } catch (error: Exception) {
-                runOnUiThread { say("تعذر تحليل الأمر سحابياً: " + (error.message ?: "خطأ غير معروف")) }
+                Handler(Looper.getMainLooper()).post { say("تعذر تحليل الأمر سحابياً: " + (error.message ?: "خطأ غير معروف")) }
             }
         }.start()
     }
