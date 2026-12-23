@@ -2,6 +2,7 @@ package com.teag3.sky
 
 import android.Manifest
 import android.app.Activity
+import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -31,6 +32,7 @@ class MainActivity : Activity() {
     private val ink = 0xFF10231D.toInt()
     private val ioWorker = Executors.newSingleThreadExecutor()
     private lateinit var modelStatus: TextView
+    private lateinit var accessibilityStatus: TextView
     private lateinit var importModelButton: MaterialButton
 
     override fun onCreate(state: Bundle?) {
@@ -62,21 +64,26 @@ class MainActivity : Activity() {
             textSize = 13f
             setTextColor(ink)
         }))
-        val status = TextView(this).apply {
-            text = if (isAccessibilityEnabled()) "التحكم بالشاشة مفعّل" else "التحكم بالشاشة يحتاج إلى تفعيل"
+        accessibilityStatus = TextView(this).apply {
             textSize = 14f
-            setTextColor(if (isAccessibilityEnabled()) green else 0xFF9A641B.toInt())
+            setPadding(dp(16), dp(14), dp(16), dp(14))
         }
-        page.addView(card(status))
+        refreshAccessibilityStatus()
+        page.addView(card(accessibilityStatus))
 
         page.addView(section("التحكم الصوتي"))
         page.addView(MaterialButton(this).apply {
             text = getString(R.string.start_voice)
             setBackgroundColor(green)
             setOnClickListener {
-                if (ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED)
+                if (!isAccessibilityEnabled()) {
+                    Toast.makeText(this@MainActivity, "فعّل خدمة TEaG3sky للتحكم بالشاشة أولاً.", Toast.LENGTH_LONG).show()
+                    startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                } else if (ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
                     ActivityCompat.requestPermissions(this@MainActivity, arrayOf(Manifest.permission.RECORD_AUDIO), 41)
-                else startActivity(Intent(this@MainActivity, ListenActivity::class.java))
+                } else {
+                    startActivity(Intent(this@MainActivity, ListenActivity::class.java))
+                }
             }
         })
         page.addView(section("لغة التعرف الصوتي"))
@@ -270,8 +277,48 @@ class MainActivity : Activity() {
         addView(child.apply { setPadding(dp(16), dp(14), dp(16), dp(14)) })
     }
 
-    private fun isAccessibilityEnabled(): Boolean =
-        Settings.Secure.getInt(contentResolver, Settings.Secure.ACCESSIBILITY_ENABLED, 0) == 1
+    private fun isAccessibilityEnabled(): Boolean {
+        if (Settings.Secure.getInt(contentResolver, Settings.Secure.ACCESSIBILITY_ENABLED, 0) != 1) return false
+        val enabledServices = Settings.Secure.getString(
+            contentResolver,
+            Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
+        ).orEmpty()
+        val expected = ComponentName(this, ControlService::class.java).flattenToString()
+        return enabledServices.split(':').any { it.equals(expected, ignoreCase = true) }
+    }
+
+    private fun refreshAccessibilityStatus() {
+        val enabled = isAccessibilityEnabled()
+        accessibilityStatus.text = if (enabled) {
+            "خدمة التحكم بالشاشة مفعّلة وجاهزة."
+        } else {
+            "خدمة التحكم بالشاشة غير مفعّلة. فعّل TEaG3sky من إعدادات إمكانية الوصول."
+        }
+        accessibilityStatus.setTextColor(if (enabled) green else 0xFF9A641B.toInt())
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (::accessibilityStatus.isInitialized) refreshAccessibilityStatus()
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode != 41) return
+        if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) {
+            if (isAccessibilityEnabled()) {
+                startActivity(Intent(this, ListenActivity::class.java))
+            } else {
+                Toast.makeText(this, "فعّل خدمة التحكم بالشاشة أولاً.", Toast.LENGTH_LONG).show()
+            }
+        } else {
+            Toast.makeText(this, "يلزم السماح باستخدام الميكروفون لتشغيل الأوامر الصوتية.", Toast.LENGTH_LONG).show()
+        }
+    }
 
     override fun onDestroy() {
         ioWorker.shutdown()
