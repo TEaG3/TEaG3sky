@@ -12,15 +12,25 @@ This is a native Android companion kept in the `android/` directory. The desktop
 - Sensitive payment, purchase, deletion and sending actions are not automated.
 - No screenshots or screen content are uploaded. No API key is bundled.
 
-## Important scope
+## Adaptive device support
 
-The current AI mode setting and local command engine are foundations, not a completed LLM integration. A cloud model adapter, local LLM runtime, model download/management, richer screen understanding, and device-level testing remain follow-up milestones. Speech recognition availability and whether it is genuinely offline depend on the Android device and installed recognition provider.
+At startup, Android measures total/free RAM, app memory class, CPU core count, low-RAM status, power-save mode and thermal pressure. It classifies the device into low, medium or high tiers.
+
+- **Low tier:** keep the app lightweight; use deterministic local Arabic commands and avoid loading a large language model.
+- **Medium tier:** keep core interaction local and lightweight; use a cloud model only after the user configures and enables a provider.
+- **High tier:** an optional local model may be offered only when at least 2.5 GB of RAM is currently available and the device is not under power or thermal pressure.
+- Model files must remain optional downloads/imports outside the APK. Device classification is a conservative gate, not a guarantee that a model will run smoothly.
+
+The profile detector and unit tests are implemented. The LLM inference runtime, cloud provider adapter, model manager/download flow and physical-device performance tests are not yet complete. LiteRT-LM integration remains gated until the Kotlin/Gradle toolchain is upgraded compatibly and verified in CI.
+
+Speech recognition availability and whether it is genuinely offline depend on the Android device and installed recognition provider.
 
 ## Build
 
 Open this directory in Android Studio, or use Gradle 8.9 with JDK 17:
 
 ```sh
+gradle -p android testDebugUnitTest
 gradle -p android assembleDebug
 ```
 
