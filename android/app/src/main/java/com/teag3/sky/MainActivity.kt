@@ -4,23 +4,30 @@ import android.Manifest
 import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Bundle
+import android.provider.OpenableColumns
 import android.provider.Settings
-import android.view.Gravity
 import android.view.View
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.ArrayAdapter
 import android.widget.Spinner
+import android.widget.Toast
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.card.MaterialCardView
 import com.google.android.material.materialswitch.MaterialSwitch
+import java.io.File
+import java.io.FileOutputStream
+import java.util.concurrent.Executors
 
 class MainActivity : Activity() {
     private val green = 0xFF2E7D66.toInt()
     private val ink = 0xFF10231D.toInt()
+    private val ioWorker = Executors.newSingleThreadExecutor()
+    private lateinit var modelStatus: TextView
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
@@ -94,10 +101,26 @@ class MainActivity : Activity() {
             setOnCheckedChangeListener { _, checked -> Preferences.setAiMode(this@MainActivity, if (checked) AiMode.LOCAL_FIRST else AiMode.CLOUD) }
         })
         page.addView(TextView(this).apply {
-            text = "يُحدد التطبيق مستوى الجهاز والذاكرة المتاحة قبل إتاحة نموذج محلي. محرك الأوامر العربية يعمل محلياً؛ تشغيل نموذج LLM المحلي ومزود الذكاء السحابي ما زالا مرحلتين تاليتين، ولا يتم إرسال محتوى الشاشة."
+            text = "الأوامر العربية الأساسية تعمل محلياً. يمكنك إضافة نموذج محلي اختياري؛ لم يتم بعد تفعيل مزود الذكاء السحابي."
             textSize = 12f
             setTextColor(0xFF52665E.toInt())
             setPadding(0, dp(4), 0, dp(12))
+        })
+        page.addView(section("النموذج المحلي"))
+        modelStatus = TextView(this).apply {
+            textSize = 13f
+            setTextColor(0xFF52665E.toInt())
+            text = modelStatusText()
+            setPadding(0, 0, 0, dp(8))
+        }
+        page.addView(modelStatus)
+        page.addView(MaterialButton(this).apply {
+            text = "استيراد ملف نموذج ‎.litertlm"
+            setOnClickListener { chooseLocalModel() }
+        })
+        page.addView(MaterialButton(this).apply {
+            text = "فتح المساعد المحلي"
+            setOnClickListener { openLocalAssistant(profile) }
         })
         page.addView(section("الأذونات والخصوصية"))
         page.addView(TextView(this).apply {
@@ -110,6 +133,76 @@ class MainActivity : Activity() {
             setOnClickListener { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
         })
         setContentView(android.widget.ScrollView(this).apply { addView(page) })
+    }
+
+    private fun modelFile(): File = File(File(filesDir, "models"), "assistant.litertlm")
+
+    private fun modelStatusText(): String {
+        val file = modelFile()
+        return if (file.isFile && file.length() > 0L) {
+            "النموذج مستورد: ${file.length() / (1024 * 1024)} MB — محفوظ داخل التطبيق."
+        } else {
+            "لم يتم استيراد نموذج. حجم النموذج المقترح يقارب 600 MB، ويُحفظ خارج APK."
+        }
+    }
+
+    private fun chooseLocalModel() {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "*/*"
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        startActivityForResult(intent, 42)
+    }
+
+    @Deprecated("Use the document picker result API in a future UI refactor")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != 42 || resultCode != RESULT_OK) return
+        val uri = data?.data ?: return
+        val displayName = contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+            if (cursor.moveToFirst()) cursor.getString(0) else null
+        }.orEmpty()
+        if (!displayName.endsWith(".litertlm", ignoreCase = true)) {
+            Toast.makeText(this, "اختر ملفاً بامتداد .litertlm", Toast.LENGTH_LONG).show()
+            return
+        }
+        modelStatus.text = "جارٍ استيراد النموذج إلى مساحة التطبيق…"
+        ioWorker.execute {
+            val destination = modelFile()
+            val temporary = File(destination.parentFile, "assistant.litertlm.partial")
+            try {
+                destination.parentFile?.mkdirs()
+                contentResolver.openInputStream(uri).use { input ->
+                    requireNotNull(input) { "تعذر فتح الملف المحدد" }
+                    FileOutputStream(temporary).use { output -> input.copyTo(output) }
+                }
+                check(temporary.length() > 0L) { "الملف فارغ" }
+                if (destination.exists()) destination.delete()
+                check(temporary.renameTo(destination)) { "تعذر حفظ النموذج في مساحة التطبيق" }
+                runOnUiThread {
+                    modelStatus.text = modelStatusText()
+                    Toast.makeText(this, "تم استيراد النموذج. يمكنك تشغيله إذا كانت ذاكرة الجهاز كافية.", Toast.LENGTH_LONG).show()
+                }
+            } catch (error: Exception) {
+                temporary.delete()
+                runOnUiThread {
+                    modelStatus.text = "فشل الاستيراد: ${error.message ?: "خطأ غير معروف"}"
+                }
+            }
+        }
+    }
+
+    private fun openLocalAssistant(profile: DeviceProfile) {
+        if (!modelFile().isFile) {
+            Toast.makeText(this, "استورد ملف النموذج أولاً.", Toast.LENGTH_LONG).show()
+            return
+        }
+        if (!profile.canOfferLocalLlm) {
+            Toast.makeText(this, "هذا الجهاز غير مؤهل حالياً لتشغيل النموذج بأمان. ${profile.recommendation}", Toast.LENGTH_LONG).show()
+            return
+        }
+        startActivity(Intent(this, LocalAiActivity::class.java))
     }
 
     private fun profileSummary(profile: DeviceProfile): String {
@@ -137,6 +230,11 @@ class MainActivity : Activity() {
 
     private fun isAccessibilityEnabled(): Boolean =
         Settings.Secure.getInt(contentResolver, Settings.Secure.ACCESSIBILITY_ENABLED, 0) == 1
+
+    override fun onDestroy() {
+        ioWorker.shutdown()
+        super.onDestroy()
+    }
 
     private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
 }
