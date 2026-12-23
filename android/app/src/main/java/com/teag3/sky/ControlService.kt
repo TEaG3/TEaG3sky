@@ -88,7 +88,8 @@ class ControlService : AccessibilityService() {
     }.getOrDefault(false)
 
     private fun open(rawName: String): Boolean {
-        val name = CommandParser.normalize(rawName)
+        val normalizedName = CommandParser.normalize(rawName)
+        val name = normalizedName.removePrefix("ال").ifBlank { normalizedName }
         when (name) {
             "الاعدادات", "الضبط" -> return launch(Intent(Settings.ACTION_SETTINGS))
             "الكاميرا" -> return launch(Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA))
@@ -96,8 +97,8 @@ class ControlService : AccessibilityService() {
             "الحاسبه", "الاله الحاسبه" -> return launch(Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_CALCULATOR))
         }
         val aliases = mapOf(
-            "واتساب" to "com.whatsapp", "يوتيوب" to "com.google.android.youtube",
-            "تلغرام" to "org.telegram.messenger", "تيليجرام" to "org.telegram.messenger",
+            "واتساب" to "com.whatsapp", "واتس اب" to "com.whatsapp", "يوتيوب" to "com.google.android.youtube",
+            "تلغرام" to "org.telegram.messenger", "تيليجرام" to "org.telegram.messenger", "تليكرام" to "org.telegram.messenger",
             "انستغرام" to "com.instagram.android", "انستقرام" to "com.instagram.android",
             "فيسبوك" to "com.facebook.katana", "كروم" to "com.android.chrome"
         )
