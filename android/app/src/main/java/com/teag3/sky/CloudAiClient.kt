@@ -16,7 +16,10 @@ object CloudAiClient {
         val model = CloudSettings.model(context)
         require(model.isNotBlank()) { "اسم النموذج غير محدد." }
 
-        val connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
+        val parsedUrl = URL(endpoint)
+        require(parsedUrl.protocol.equals("https", ignoreCase = true) && !parsedUrl.host.isNullOrBlank()) { "عنوان المزود غير صالح أو غير آمن." }
+        val connection = (parsedUrl.openConnection() as HttpURLConnection).apply {
+            instanceFollowRedirects = false
             requestMethod = "POST"
             connectTimeout = 15_000
             readTimeout = 60_000
