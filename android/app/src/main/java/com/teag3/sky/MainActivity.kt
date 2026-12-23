@@ -21,6 +21,9 @@ import com.google.android.material.card.MaterialCardView
 import com.google.android.material.materialswitch.MaterialSwitch
 import java.io.File
 import java.io.FileOutputStream
+import java.nio.file.AtomicMoveNotSupportedException
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.util.concurrent.Executors
 
 class MainActivity : Activity() {
@@ -28,6 +31,7 @@ class MainActivity : Activity() {
     private val ink = 0xFF10231D.toInt()
     private val ioWorker = Executors.newSingleThreadExecutor()
     private lateinit var modelStatus: TextView
+    private lateinit var importModelButton: MaterialButton
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
@@ -114,10 +118,11 @@ class MainActivity : Activity() {
             setPadding(0, 0, 0, dp(8))
         }
         page.addView(modelStatus)
-        page.addView(MaterialButton(this).apply {
+        importModelButton = MaterialButton(this).apply {
             text = "استيراد ملف نموذج ‎.litertlm"
             setOnClickListener { chooseLocalModel() }
-        })
+        }
+        page.addView(importModelButton)
         page.addView(MaterialButton(this).apply {
             text = "فتح المساعد المحلي"
             setOnClickListener { openLocalAssistant(profile) }
@@ -171,27 +176,60 @@ class MainActivity : Activity() {
             Toast.makeText(this, "اختر ملفاً بامتداد .litertlm", Toast.LENGTH_LONG).show()
             return
         }
-        modelStatus.text = "جارٍ استيراد النموذج إلى مساحة التطبيق…"
+        modelStatus.text = "جارٍ استيراد النموذج والتحقق منه…"
+        importModelButton.isEnabled = false
         ioWorker.execute {
             val destination = modelFile()
             val temporary = File(destination.parentFile, "assistant.litertlm.partial")
             try {
                 destination.parentFile?.mkdirs()
+                var copiedBytes = 0L
                 contentResolver.openInputStream(uri).use { input ->
                     requireNotNull(input) { "تعذر فتح الملف المحدد" }
-                    FileOutputStream(temporary).use { output -> input.copyTo(output) }
+                    FileOutputStream(temporary).use { output ->
+                        val buffer = ByteArray(64 * 1024)
+                        while (true) {
+                            val count = input.read(buffer)
+                            if (count < 0) break
+                            copiedBytes += count
+                            require(copiedBytes <= 4L * 1024L * 1024L * 1024L) {
+                                "حجم النموذج يتجاوز الحد الأقصى البالغ 4 GB."
+                            }
+                            output.write(buffer, 0, count)
+                        }
+                        output.flush()
+                        output.fd.sync()
+                    }
                 }
-                check(temporary.length() > 0L) { "الملف فارغ" }
-                if (destination.exists()) destination.delete()
-                check(temporary.renameTo(destination)) { "تعذر حفظ النموذج في مساحة التطبيق" }
+                check(copiedBytes > 0L) { "الملف فارغ" }
+                try {
+                    Files.move(
+                        temporary.toPath(),
+                        destination.toPath(),
+                        StandardCopyOption.ATOMIC_MOVE,
+                        StandardCopyOption.REPLACE_EXISTING
+                    )
+                } catch (_: AtomicMoveNotSupportedException) {
+                    Files.move(
+                        temporary.toPath(),
+                        destination.toPath(),
+                        StandardCopyOption.REPLACE_EXISTING
+                    )
+                }
                 runOnUiThread {
-                    modelStatus.text = modelStatusText()
-                    Toast.makeText(this, "تم استيراد النموذج. يمكنك تشغيله إذا كانت ذاكرة الجهاز كافية.", Toast.LENGTH_LONG).show()
+                    if (!isFinishing && !isDestroyed) {
+                        modelStatus.text = modelStatusText()
+                        importModelButton.isEnabled = true
+                        Toast.makeText(this, "تم استيراد النموذج وحفظه بأمان.", Toast.LENGTH_LONG).show()
+                    }
                 }
             } catch (error: Exception) {
                 temporary.delete()
                 runOnUiThread {
-                    modelStatus.text = "فشل الاستيراد: ${error.message ?: "خطأ غير معروف"}"
+                    if (!isFinishing && !isDestroyed) {
+                        modelStatus.text = "فشل الاستيراد: ${error.message ?: "خطأ غير معروف"}"
+                        importModelButton.isEnabled = true
+                    }
                 }
             }
         }
