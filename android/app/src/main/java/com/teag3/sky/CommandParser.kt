@@ -13,7 +13,7 @@ object CommandParser {
 
     private fun afterPrefix(text: String, prefixes: Set<String>): String? {
         val prefix = prefixes.firstOrNull { text == it || text.startsWith("$it ") } ?: return null
-        return text.removePrefix(prefix).trim().removePrefix("على ").trim()
+        return text.removePrefix(prefix).trim().removePrefix("علي ").trim()
     }
 
     fun parse(raw: String): VoiceCommand {
