@@ -65,7 +65,11 @@ class ControlService : AccessibilityService() {
     }
 
     fun runConfirmedCommand(actionName: String, value: String) {
-        val action = runCatching { Action.valueOf(actionName) }.getOrNull()
+        if (!AiCommandValidator.isValid(actionName, value)) {
+            say("الأمر المقترح غير صالح أو يتجاوز الحدود المسموحة.")
+            return
+        }
+        val action = runCatching { Action.valueOf(actionName.trim().uppercase()) }.getOrNull()
         if (action == null || action == Action.UNKNOWN) {
             say("الأمر المقترح غير صالح.")
             return
