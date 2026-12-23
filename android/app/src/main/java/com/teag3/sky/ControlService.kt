@@ -1,0 +1,156 @@
+package com.teag3.sky
+
+import android.accessibilityservice.AccessibilityService
+import android.accessibilityservice.GestureDescription
+import android.content.Intent
+import android.graphics.Path
+import android.graphics.PixelFormat
+import android.net.Uri
+import android.os.Bundle
+import android.provider.MediaStore
+import android.provider.Settings
+import android.view.Gravity
+import android.view.WindowManager
+import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityNodeInfo
+import android.widget.Button
+import android.widget.Toast
+
+class ControlService : AccessibilityService() {
+    companion object { @Volatile var instance: ControlService? = null }
+    private var mic: Button? = null
+
+    override fun onServiceConnected() {
+        super.onServiceConnected()
+        instance = this
+        val button = Button(this).apply {
+            text = "🎙"
+            textSize = 20f
+            contentDescription = "ابدأ أمراً صوتياً"
+            setOnClickListener {
+                startActivity(Intent(this@ControlService, ListenActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            }
+        }
+        val params = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE, PixelFormat.TRANSLUCENT
+        ).apply { gravity = Gravity.END or Gravity.CENTER_VERTICAL }
+        runCatching { getSystemService(WindowManager::class.java).addView(button, params); mic = button }
+    }
+
+    override fun onDestroy() {
+        mic?.let { runCatching { getSystemService(WindowManager::class.java).removeView(it) } }
+        mic = null
+        instance = null
+        super.onDestroy()
+    }
+
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) = Unit
+    override fun onInterrupt() = Unit
+
+    fun runCommand(raw: String) {
+        when (val command = CommandParser.parse(raw)) {
+            is VoiceCommand -> {
+                val success = when (command.action) {
+                    Action.OPEN -> open(command.value)
+                    Action.TYPE -> type(command.value)
+                    Action.CLICK -> click(command.value)
+                    Action.SCROLL_DOWN -> swipe(true)
+                    Action.SCROLL_UP -> swipe(false)
+                    Action.BACK -> performGlobalAction(GLOBAL_ACTION_BACK)
+                    Action.HOME -> performGlobalAction(GLOBAL_ACTION_HOME)
+                    Action.NOTIFICATIONS -> performGlobalAction(GLOBAL_ACTION_NOTIFICATIONS)
+                    Action.RECENTS -> performGlobalAction(GLOBAL_ACTION_RECENTS)
+                    Action.STOP -> true
+                    Action.UNKNOWN -> false
+                }
+                if (!success) say("لم أنفذ الأمر: $raw")
+            }
+        }
+    }
+
+    private fun say(message: String) = Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
+
+    private fun swipe(down: Boolean): Boolean {
+        val metrics = resources.displayMetrics
+        val x = metrics.widthPixels / 2f
+        val start = if (down) metrics.heightPixels * .78f else metrics.heightPixels * .28f
+        val end = if (down) metrics.heightPixels * .28f else metrics.heightPixels * .78f
+        val path = Path().apply { moveTo(x, start); lineTo(x, end) }
+        val gesture = GestureDescription.Builder()
+            .addStroke(GestureDescription.StrokeDescription(path, 0, 350)).build()
+        return dispatchGesture(gesture, null, null)
+    }
+
+    private fun launch(intent: Intent): Boolean = runCatching {
+        startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); true
+    }.getOrDefault(false)
+
+    private fun open(rawName: String): Boolean {
+        val name = CommandParser.normalize(rawName)
+        when (name) {
+            "الاعدادات", "الضبط" -> return launch(Intent(Settings.ACTION_SETTINGS))
+            "الكاميرا" -> return launch(Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA))
+            "المتصفح", "انترنت" -> return launch(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com")))
+            "الحاسبه", "الاله الحاسبه" -> return launch(Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_CALCULATOR))
+        }
+        val aliases = mapOf(
+            "واتساب" to "com.whatsapp", "يوتيوب" to "com.google.android.youtube",
+            "تلغرام" to "org.telegram.messenger", "تيليجرام" to "org.telegram.messenger",
+            "انستغرام" to "com.instagram.android", "انستقرام" to "com.instagram.android",
+            "فيسبوك" to "com.facebook.katana", "كروم" to "com.android.chrome"
+        )
+        val packageName = aliases[name]
+        if (packageName != null) return packageManager.getLaunchIntentForPackage(packageName)?.let(::launch) ?: false
+        val launchables = packageManager.queryIntentActivities(
+            Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0
+        )
+        val matches = launchables.filter {
+            CommandParser.normalize(it.loadLabel(packageManager).toString()) == name
+        }
+        if (matches.size != 1) return false
+        val pkg = matches.single().activityInfo.packageName
+        return packageManager.getLaunchIntentForPackage(pkg)?.let(::launch) ?: false
+    }
+
+    private fun collect(node: AccessibilityNodeInfo?, output: MutableList<AccessibilityNodeInfo>) {
+        if (node == null || !node.isVisibleToUser) return
+        output.add(node)
+        for (index in 0 until node.childCount) collect(node.getChild(index), output)
+    }
+
+    private fun click(label: String): Boolean {
+        val wanted = CommandParser.normalize(label)
+        if (wanted.isBlank()) return false
+        val nodes = mutableListOf<AccessibilityNodeInfo>()
+        collect(rootInActiveWindow, nodes)
+        val matches = nodes.filter {
+            CommandParser.normalize((it.text ?: it.contentDescription ?: "").toString()) == wanted
+        }
+        if (matches.size != 1) {
+            say(if (matches.isEmpty()) "لم أجد عنصراً بهذا الاسم" else "وجدت أكثر من عنصر مطابق؛ لم أضغط أيّاً منها")
+            return false
+        }
+        var target: AccessibilityNodeInfo? = matches.single()
+        while (target != null && !target.isClickable) target = target.parent
+        if (target == null) return false
+        val danger = listOf("حذف", "احذف", "شراء", "اشتر", "دفع", "ادفع", "ارسال", "ارسل", "delete", "buy", "pay", "send")
+        val targetText = CommandParser.normalize((target.text ?: target.contentDescription ?: "").toString())
+        if (danger.any { it in targetText || it in wanted }) {
+            say("هذا إجراء حساس. أكمله يدوياً بعد مراجعة التفاصيل.")
+            return false
+        }
+        return target.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+    }
+
+    private fun type(value: String): Boolean {
+        val field = rootInActiveWindow?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) ?: return false
+        if (value.isBlank() || field.isPassword || !field.isEditable) return false
+        val current = if (field.isShowingHintText) "" else field.text?.toString().orEmpty()
+        val args = Bundle().apply {
+            putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, current + value)
+        }
+        return field.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
+    }
+}

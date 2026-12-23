@@ -1,0 +1,10 @@
+<resources>
+    <string name="app_name">TEaG3sky</string>
+    <string name="service_desc">يتيح لـ TEaG3sky تنفيذ أوامر الشاشة التي يطلبها المستخدم بعد تفعيل إمكانية الوصول.</string>
+    <string name="app_tagline">مساعدك الصوتي الذكي لهاتف Android</string>
+    <string name="enable_accessibility">تفعيل التحكم بالشاشة</string>
+    <string name="start_voice">ابدأ التحدث</string>
+    <string name="voice_mode">محرك الصوت</string>
+    <string name="ai_mode">وضع الذكاء الاصطناعي</string>
+    <string name="privacy_note">الصوت محلي أولاً متى كان التعرف دون اتصال متاحاً. عند عدم توفره قد يستخدم Android خدمة التعرف المتصلة بالإنترنت. لا تُرسل لقطات الشاشة أو بيانات التطبيقات إلى خادم في هذا الإصدار.</string>
+</resources>
