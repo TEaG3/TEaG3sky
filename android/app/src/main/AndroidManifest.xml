@@ -1,5 +1,6 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.INTERNET" />
     <queries>
         <intent>
             <action android:name="android.intent.action.MAIN" />
@@ -12,6 +13,9 @@
         android:label="@string/app_name"
         android:supportsRtl="true"
         android:theme="@style/Theme.TEaG3sky">
+        <activity android:name=".CloudAiActivity" android:exported="false" android:theme="@style/Theme.TEaG3sky" />
+        <activity android:name=".LocalAiActivity" android:exported="false"
+            android:theme="@style/Theme.TEaG3sky" />
         <activity android:name=".ListenActivity" android:exported="false"
             android:theme="@style/Theme.TEaG3sky" />
         <activity android:name=".MainActivity" android:exported="true">

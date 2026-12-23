@@ -7,6 +7,8 @@ import android.graphics.Path
 import android.graphics.PixelFormat
 import android.net.Uri
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.provider.MediaStore
 import android.provider.Settings
 import android.view.Gravity
@@ -50,24 +52,78 @@ class ControlService : AccessibilityService() {
     override fun onInterrupt() = Unit
 
     fun runCommand(raw: String) {
-        when (val command = CommandParser.parse(raw)) {
-            is VoiceCommand -> {
-                val success = when (command.action) {
-                    Action.OPEN -> open(command.value)
-                    Action.TYPE -> type(command.value)
-                    Action.CLICK -> click(command.value)
-                    Action.SCROLL_DOWN -> swipe(true)
-                    Action.SCROLL_UP -> swipe(false)
-                    Action.BACK -> performGlobalAction(GLOBAL_ACTION_BACK)
-                    Action.HOME -> performGlobalAction(GLOBAL_ACTION_HOME)
-                    Action.NOTIFICATIONS -> performGlobalAction(GLOBAL_ACTION_NOTIFICATIONS)
-                    Action.RECENTS -> performGlobalAction(GLOBAL_ACTION_RECENTS)
-                    Action.STOP -> true
-                    Action.UNKNOWN -> false
-                }
-                if (!success) say("لم أنفذ الأمر: $raw")
+        val command = CommandParser.parse(raw)
+        if (command.action == Action.UNKNOWN) {
+            if (Preferences.aiMode(this) != AiMode.LOCAL_ONLY && CloudSettings.hasKey(this)) {
+                interpretWithCloud(raw)
+            } else {
+                say("لم أفهم الأمر. جرّب صياغة أخرى أو أعد إعداد المساعد السحابي.")
             }
+            return
         }
+        executeCommand(command, raw)
+    }
+
+    fun runConfirmedCommand(actionName: String, value: String) {
+        val action = runCatching { Action.valueOf(actionName) }.getOrNull()
+        if (action == null || action == Action.UNKNOWN) {
+            say("الأمر المقترح غير صالح.")
+            return
+        }
+        executeCommand(VoiceCommand(action, value), "أمر الذكاء الاصطناعي")
+    }
+
+    private fun executeCommand(command: VoiceCommand, raw: String) {
+        val success = when (command.action) {
+            Action.OPEN -> open(command.value)
+            Action.TYPE -> type(command.value)
+            Action.CLICK -> click(command.value)
+            Action.SCROLL_DOWN -> swipe(true)
+            Action.SCROLL_UP -> swipe(false)
+            Action.BACK -> performGlobalAction(GLOBAL_ACTION_BACK)
+            Action.HOME -> performGlobalAction(GLOBAL_ACTION_HOME)
+            Action.NOTIFICATIONS -> performGlobalAction(GLOBAL_ACTION_NOTIFICATIONS)
+            Action.RECENTS -> performGlobalAction(GLOBAL_ACTION_RECENTS)
+            Action.STOP -> true
+            Action.UNKNOWN -> false
+        }
+        if (!success) say("لم أنفذ الأمر: $raw")
+    }
+
+    private fun interpretWithCloud(raw: String) {
+        say("أحلل الأمر صوتياً عبر المزود السحابي…")
+        Thread {
+            try {
+                val prompt = """
+                    صنّف طلب التحكم الصوتي التالي إلى أمر واحد فقط.
+                    أعد JSON صالحاً فقط دون تنسيق إضافي وبالمفاتيح action و value.
+                    action يجب أن تكون واحدة من: OPEN, TYPE, CLICK, SCROLL_UP, SCROLL_DOWN, BACK, HOME, NOTIFICATIONS, RECENTS, STOP.
+                    لا تخترع أسماء تطبيقات أو نصوصاً غير منطوقة. إذا لم يكن الطلب واضحاً أعد {"action":"UNKNOWN","value":""}.
+                    لا تقترح شراء أو دفع أو حذف أو إرسال أو أي إجراء حساس.
+                    النص المنطوق: "$raw"
+                """.trimIndent()
+                val response = CloudAiClient.complete(this, prompt)
+                val first = response.indexOf('{')
+                val last = response.lastIndexOf('}')
+                require(first >= 0 && last > first) { "لم يرجع النموذج JSON صالحاً." }
+                val json = org.json.JSONObject(response.substring(first, last + 1))
+                val action = json.optString("action", "UNKNOWN").uppercase()
+                val value = json.optString("value", "").trim()
+                val allowed = setOf("OPEN", "TYPE", "CLICK", "SCROLL_UP", "SCROLL_DOWN", "BACK", "HOME", "NOTIFICATIONS", "RECENTS", "STOP")
+                if (action !in allowed || ((action == "OPEN" || action == "TYPE" || action == "CLICK") && value.isBlank())) {
+                    Handler(Looper.getMainLooper()).post { say("لم يتمكن المساعد من تحويل الكلام إلى أمر آمن وواضح.") }
+                    return@Thread
+                }
+                val intent = Intent(this, CommandConfirmationActivity::class.java)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                    .putExtra("action", action)
+                    .putExtra("value", value)
+                    .putExtra("spoken", raw)
+                Handler(Looper.getMainLooper()).post { startActivity(intent) }
+            } catch (error: Exception) {
+                Handler(Looper.getMainLooper()).post { say("تعذر تحليل الأمر سحابياً: " + (error.message ?: "خطأ غير معروف")) }
+            }
+        }.start()
     }
 
     private fun say(message: String) = Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
