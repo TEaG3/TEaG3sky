@@ -2,6 +2,7 @@ package com.teag3.sky
 
 import android.Manifest
 import android.app.Activity
+import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -21,6 +22,9 @@ import com.google.android.material.card.MaterialCardView
 import com.google.android.material.materialswitch.MaterialSwitch
 import java.io.File
 import java.io.FileOutputStream
+import java.nio.file.AtomicMoveNotSupportedException
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.util.concurrent.Executors
 
 class MainActivity : Activity() {
@@ -28,6 +32,8 @@ class MainActivity : Activity() {
     private val ink = 0xFF10231D.toInt()
     private val ioWorker = Executors.newSingleThreadExecutor()
     private lateinit var modelStatus: TextView
+    private lateinit var accessibilityStatus: TextView
+    private lateinit var importModelButton: MaterialButton
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
@@ -58,21 +64,26 @@ class MainActivity : Activity() {
             textSize = 13f
             setTextColor(ink)
         }))
-        val status = TextView(this).apply {
-            text = if (isAccessibilityEnabled()) "التحكم بالشاشة مفعّل" else "التحكم بالشاشة يحتاج إلى تفعيل"
+        accessibilityStatus = TextView(this).apply {
             textSize = 14f
-            setTextColor(if (isAccessibilityEnabled()) green else 0xFF9A641B.toInt())
+            setPadding(dp(16), dp(14), dp(16), dp(14))
         }
-        page.addView(card(status))
+        refreshAccessibilityStatus()
+        page.addView(card(accessibilityStatus))
 
         page.addView(section("التحكم الصوتي"))
         page.addView(MaterialButton(this).apply {
             text = getString(R.string.start_voice)
             setBackgroundColor(green)
             setOnClickListener {
-                if (ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED)
+                if (!isAccessibilityEnabled()) {
+                    Toast.makeText(this@MainActivity, "فعّل خدمة TEaG3sky للتحكم بالشاشة أولاً.", Toast.LENGTH_LONG).show()
+                    startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                } else if (ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
                     ActivityCompat.requestPermissions(this@MainActivity, arrayOf(Manifest.permission.RECORD_AUDIO), 41)
-                else startActivity(Intent(this@MainActivity, ListenActivity::class.java))
+                } else {
+                    startActivity(Intent(this@MainActivity, ListenActivity::class.java))
+                }
             }
         })
         page.addView(section("لغة التعرف الصوتي"))
@@ -114,10 +125,11 @@ class MainActivity : Activity() {
             setPadding(0, 0, 0, dp(8))
         }
         page.addView(modelStatus)
-        page.addView(MaterialButton(this).apply {
+        importModelButton = MaterialButton(this).apply {
             text = "استيراد ملف نموذج ‎.litertlm"
             setOnClickListener { chooseLocalModel() }
-        })
+        }
+        page.addView(importModelButton)
         page.addView(MaterialButton(this).apply {
             text = "فتح المساعد المحلي"
             setOnClickListener { openLocalAssistant(profile) }
@@ -171,27 +183,60 @@ class MainActivity : Activity() {
             Toast.makeText(this, "اختر ملفاً بامتداد .litertlm", Toast.LENGTH_LONG).show()
             return
         }
-        modelStatus.text = "جارٍ استيراد النموذج إلى مساحة التطبيق…"
+        modelStatus.text = "جارٍ استيراد النموذج والتحقق منه…"
+        importModelButton.isEnabled = false
         ioWorker.execute {
             val destination = modelFile()
             val temporary = File(destination.parentFile, "assistant.litertlm.partial")
             try {
                 destination.parentFile?.mkdirs()
+                var copiedBytes = 0L
                 contentResolver.openInputStream(uri).use { input ->
                     requireNotNull(input) { "تعذر فتح الملف المحدد" }
-                    FileOutputStream(temporary).use { output -> input.copyTo(output) }
+                    FileOutputStream(temporary).use { output ->
+                        val buffer = ByteArray(64 * 1024)
+                        while (true) {
+                            val count = input.read(buffer)
+                            if (count < 0) break
+                            copiedBytes += count
+                            require(copiedBytes <= 4L * 1024L * 1024L * 1024L) {
+                                "حجم النموذج يتجاوز الحد الأقصى البالغ 4 GB."
+                            }
+                            output.write(buffer, 0, count)
+                        }
+                        output.flush()
+                        output.fd.sync()
+                    }
                 }
-                check(temporary.length() > 0L) { "الملف فارغ" }
-                if (destination.exists()) destination.delete()
-                check(temporary.renameTo(destination)) { "تعذر حفظ النموذج في مساحة التطبيق" }
+                check(copiedBytes > 0L) { "الملف فارغ" }
+                try {
+                    Files.move(
+                        temporary.toPath(),
+                        destination.toPath(),
+                        StandardCopyOption.ATOMIC_MOVE,
+                        StandardCopyOption.REPLACE_EXISTING
+                    )
+                } catch (_: AtomicMoveNotSupportedException) {
+                    Files.move(
+                        temporary.toPath(),
+                        destination.toPath(),
+                        StandardCopyOption.REPLACE_EXISTING
+                    )
+                }
                 runOnUiThread {
-                    modelStatus.text = modelStatusText()
-                    Toast.makeText(this, "تم استيراد النموذج. يمكنك تشغيله إذا كانت ذاكرة الجهاز كافية.", Toast.LENGTH_LONG).show()
+                    if (!isFinishing && !isDestroyed) {
+                        modelStatus.text = modelStatusText()
+                        importModelButton.isEnabled = true
+                        Toast.makeText(this, "تم استيراد النموذج وحفظه بأمان.", Toast.LENGTH_LONG).show()
+                    }
                 }
             } catch (error: Exception) {
                 temporary.delete()
                 runOnUiThread {
-                    modelStatus.text = "فشل الاستيراد: ${error.message ?: "خطأ غير معروف"}"
+                    if (!isFinishing && !isDestroyed) {
+                        modelStatus.text = "فشل الاستيراد: ${error.message ?: "خطأ غير معروف"}"
+                        importModelButton.isEnabled = true
+                    }
                 }
             }
         }
@@ -232,8 +277,48 @@ class MainActivity : Activity() {
         addView(child.apply { setPadding(dp(16), dp(14), dp(16), dp(14)) })
     }
 
-    private fun isAccessibilityEnabled(): Boolean =
-        Settings.Secure.getInt(contentResolver, Settings.Secure.ACCESSIBILITY_ENABLED, 0) == 1
+    private fun isAccessibilityEnabled(): Boolean {
+        if (Settings.Secure.getInt(contentResolver, Settings.Secure.ACCESSIBILITY_ENABLED, 0) != 1) return false
+        val enabledServices = Settings.Secure.getString(
+            contentResolver,
+            Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
+        ).orEmpty()
+        val expected = ComponentName(this, ControlService::class.java).flattenToString()
+        return enabledServices.split(':').any { it.equals(expected, ignoreCase = true) }
+    }
+
+    private fun refreshAccessibilityStatus() {
+        val enabled = isAccessibilityEnabled()
+        accessibilityStatus.text = if (enabled) {
+            "خدمة التحكم بالشاشة مفعّلة وجاهزة."
+        } else {
+            "خدمة التحكم بالشاشة غير مفعّلة. فعّل TEaG3sky من إعدادات إمكانية الوصول."
+        }
+        accessibilityStatus.setTextColor(if (enabled) green else 0xFF9A641B.toInt())
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (::accessibilityStatus.isInitialized) refreshAccessibilityStatus()
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode != 41) return
+        if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) {
+            if (isAccessibilityEnabled()) {
+                startActivity(Intent(this, ListenActivity::class.java))
+            } else {
+                Toast.makeText(this, "فعّل خدمة التحكم بالشاشة أولاً.", Toast.LENGTH_LONG).show()
+            }
+        } else {
+            Toast.makeText(this, "يلزم السماح باستخدام الميكروفون لتشغيل الأوامر الصوتية.", Toast.LENGTH_LONG).show()
+        }
+    }
 
     override fun onDestroy() {
         ioWorker.shutdown()
