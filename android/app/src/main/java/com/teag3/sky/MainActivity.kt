@@ -96,9 +96,9 @@ class MainActivity : Activity() {
         })
         page.addView(section("الذكاء الاصطناعي"))
         page.addView(MaterialSwitch(this).apply {
-            text = "تفضيل المعالجة المحلية عند توافق الجهاز"
-            isChecked = Preferences.aiMode(this@MainActivity) == AiMode.LOCAL_FIRST
-            setOnCheckedChangeListener { _, checked -> Preferences.setAiMode(this@MainActivity, if (checked) AiMode.LOCAL_FIRST else AiMode.CLOUD) }
+            text = "استخدام المحلي أولاً مع السحابي كخيار احتياطي"
+            isChecked = Preferences.aiMode(this@MainActivity) == AiMode.BOTH || Preferences.aiMode(this@MainActivity) == AiMode.LOCAL_FIRST
+            setOnCheckedChangeListener { _, checked -> Preferences.setAiMode(this@MainActivity, if (checked) AiMode.BOTH else AiMode.CLOUD) }
         })
         page.addView(TextView(this).apply {
             text = "الأوامر الأساسية تعمل محلياً. يمكنك استخدام نموذج محلي على الأجهزة المناسبة، أو إعداد مزود سحابي متوافق مع OpenAI API. اختر وضع المعالجة من هنا."
