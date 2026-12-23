@@ -60,7 +60,7 @@ class ListenActivity : Activity() {
         val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
             putExtra(RecognizerIntent.EXTRA_LANGUAGE, Preferences.arabicLocale(this@ListenActivity).tag)
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, Preferences.arabicLocale(this).tag)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, Preferences.arabicLocale(this@ListenActivity).tag)
             putExtra(RecognizerIntent.EXTRA_PROMPT, "تكلّم الآن — العربية أو اللهجة العراقية")
             putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
             putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, mode != SpeechMode.ONLINE)
