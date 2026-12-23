@@ -3,7 +3,7 @@ package com.teag3.sky
 import android.content.Context
 
 enum class SpeechMode { LOCAL_FIRST, ONLINE, OFFLINE_ONLY }
-enum class AiMode { LOCAL_FIRST, CLOUD, LOCAL_ONLY }
+enum class AiMode { BOTH, LOCAL_FIRST, CLOUD, LOCAL_ONLY }
 enum class ArabicLocale(val tag: String, val label: String) {
     IRAQI("ar-IQ", "العربية العراقية"),
     STANDARD("ar", "العربية الفصحى"),
@@ -26,7 +26,7 @@ object Preferences {
 
     fun aiMode(context: Context): AiMode =
         runCatching { AiMode.valueOf(context.getSharedPreferences(FILE, 0).getString(AI, null) ?: "") }
-            .getOrDefault(AiMode.LOCAL_FIRST)
+            .getOrDefault(AiMode.BOTH)
 
     fun setAiMode(context: Context, mode: AiMode) {
         context.getSharedPreferences(FILE, 0).edit().putString(AI, mode.name).apply()
