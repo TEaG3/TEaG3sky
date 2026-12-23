@@ -145,7 +145,7 @@ class LocalAiActivity : Activity() {
         status.text = "النموذج يفكر محلياً…"
         worker.execute {
             try {
-                val answer = checkNotNull(conversation).sendMessage(message).text
+                val answer = checkNotNull(conversation).sendMessage(message).toString()
                 main.post {
                     if (!isFinishing && !isDestroyed) {
                         transcript.append("TEaG3sky: ${answer.ifBlank { "لم يُرجع النموذج نصاً." }}\n\n")
