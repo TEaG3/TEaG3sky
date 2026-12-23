@@ -25,8 +25,7 @@ object CloudSettings {
     fun model(context: Context) = context.getSharedPreferences(PREFS, 0)
         .getString(MODEL, "").orEmpty()
 
-    fun hasKey(context: Context): Boolean = context.getSharedPreferences(PREFS, 0)
-        .contains(KEY) && context.getSharedPreferences(PREFS, 0).contains(IV)
+    fun hasKey(context: Context): Boolean = apiKey(context).isNotBlank()
 
     fun save(context: Context, endpoint: String, model: String, apiKey: String) {
         val normalizedEndpoint = endpoint.trim()
