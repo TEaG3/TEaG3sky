@@ -45,6 +45,11 @@ class CommandParserTest {
         assertEquals(Action.UNKNOWN, CommandParser.parse("اشتر هذا").action)
     }
 
+    @Test fun appNamesMatchWithAndWithoutArabicDefiniteArticle() {
+        assertEquals(setOf("المتصفح", "متصفح"), CommandParser.appNameCandidates("المتصفح"))
+        assertEquals(setOf("واتساب", "واتساب"), CommandParser.appNameCandidates("واتساب"))
+    }
+
     @Test fun normalizesArabicDiacriticsAndAlef() {
         assertEquals("افتح الحاسبه", CommandParser.normalize("إِفْتَحْ الحاسبة"))
     }
