@@ -88,27 +88,28 @@ class ControlService : AccessibilityService() {
     }.getOrDefault(false)
 
     private fun open(rawName: String): Boolean {
-        val normalizedName = CommandParser.normalize(rawName)
-        val name = normalizedName.removePrefix("ال").ifBlank { normalizedName }
-        when (name) {
-            "الاعدادات", "الضبط" -> return launch(Intent(Settings.ACTION_SETTINGS))
-            "الكاميرا" -> return launch(Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA))
-            "المتصفح", "انترنت" -> return launch(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com")))
-            "الحاسبه", "الاله الحاسبه" -> return launch(Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_CALCULATOR))
-        }
+        val candidates = CommandParser.appNameCandidates(rawName)
+        if (candidates.any { it in setOf("الاعدادات", "اعدادات", "الضبط", "ضبط") })
+            return launch(Intent(Settings.ACTION_SETTINGS))
+        if (candidates.any { it in setOf("الكاميرا", "كاميرا") })
+            return launch(Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA))
+        if (candidates.any { it in setOf("المتصفح", "متصفح", "انترنت") })
+            return launch(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com")))
+        if (candidates.any { it in setOf("الحاسبه", "حاسبه", "الاله الحاسبه", "اله حاسبه") })
+            return launch(Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_CALCULATOR))
         val aliases = mapOf(
             "واتساب" to "com.whatsapp", "واتس اب" to "com.whatsapp", "يوتيوب" to "com.google.android.youtube",
             "تلغرام" to "org.telegram.messenger", "تيليجرام" to "org.telegram.messenger", "تليكرام" to "org.telegram.messenger",
             "انستغرام" to "com.instagram.android", "انستقرام" to "com.instagram.android",
             "فيسبوك" to "com.facebook.katana", "كروم" to "com.android.chrome"
         )
-        val packageName = aliases[name]
+        val packageName = candidates.firstNotNullOfOrNull { aliases[it] }
         if (packageName != null) return packageManager.getLaunchIntentForPackage(packageName)?.let(::launch) ?: false
         val launchables = packageManager.queryIntentActivities(
             Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0
         )
         val matches = launchables.filter {
-            CommandParser.normalize(it.loadLabel(packageManager).toString()) == name
+            CommandParser.appNameCandidates(it.loadLabel(packageManager).toString()).any { label -> label in candidates }
         }
         if (matches.size != 1) return false
         val pkg = matches.single().activityInfo.packageName
