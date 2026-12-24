@@ -66,7 +66,7 @@ jobs:
 
   release-apk:
     name: Build Android release APK (signed when key is available)
-    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/android-release-signing')
+    if: (github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/android-release-signing')) || (github.event_name == 'pull_request' && github.head_ref == 'android-release-signing')
     needs: [build]
     runs-on: ubuntu-latest
     steps:
